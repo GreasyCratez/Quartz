@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "quartz",
+  "kind": "instrument",
+  "style": "polysynth",
+  "family": "Synth",
+  "tags": ["fm", "digital", "operators", "sysex", "polyphonic"],
+  "clap": ["instrument", "synthesizer", "stereo"],
+  "vst3": "Instrument|Synth"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Quartz",
+  "manufacturer": "GreasyCratez",
+  "version": "0.2.0",
+  "uid": "Qrtz",
+  "category": "Synth",
+  "url": "https://greasy.wtf/cratez",
+  "description": "A four-operator FM synthesizer with eight operator waves, eight algorithms, fixed frequencies and two layered voices, with a compact sine-only mode. Opens 32-voice four-operator bank files (.syx) from your drive. 64 programs.",
+  "license": "MIT",
+  "kind": "instrument",
+  "file32": "VST/quartz-arm32.so",
+  "file64": "VST/quartz-arm64.so",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "numInputs": 0,
+  "numOutputs": 2,
+  "author": "GreasyCratez"
+}
