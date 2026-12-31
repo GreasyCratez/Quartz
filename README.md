@@ -5,7 +5,7 @@
 Four-operator FM instrument for Akai MPC standalone, with a full RACK mode and a sine-only COMPACT mode.
 Our own design and programs. It has not been compared with any hardware.
 
-**Status: 0.2.0, tested on an MPC Key 61.** The CPU load on the MPC has not been measured.
+**Status: 0.2.2, tested on an MPC Key 61.** The CPU load on the MPC has not been measured.
 
 ## What it does
 
@@ -35,6 +35,15 @@ The black and white windows look like old computer editors; the envelope picture
 A and B at the top choose which of the two voices the pages edit. RACK is the full instrument; COMPACT is sine only with
 no fixed frequency, fine or EG shift. COMPACT covers those controls and keeps their values.
 
+## Your own banks
+
+1. Copy .syx or .sysex files into `Content/Banks` in the plugin folder.
+2. On FILES, turn **BANK** to a file. Its first voice plays.
+3. Turn **VOICE** for the other 31.
+
+Added files? Turn BANK back to None and it looks again. Updating the plugin replaces that folder, so keep a copy of your files.
+The file page still opens a file from any folder.
+
 ## Install
 
 Copy the folder `GreasyCratez - VST - Quartz` into a `VST2 Plugins` folder on a drive. The MPC needs MPC OS 3.10.1 or later
@@ -53,6 +62,8 @@ MIT licence. Fonts: Barlow Semi Condensed and Titillium Web (SIL OFL).
 
 ## Changes
 
+- 0.2.2: a `Banks` folder for your .syx files, and a Bank knob on FILES that picks one. Tested on the MPC Key 61 (MPC OS 3.11.0.12).
+- 0.2.1: factory preset volumes evened out, so this plugin matches the other GreasyCratez instruments. Saved projects keep their volume.
 - 0.2.0: first public release.
 
 ## Contact

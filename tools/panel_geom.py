@@ -131,7 +131,8 @@ PATH = (72, 118, 520, 166)
 FILE_KEYS = [("br_up", "UP", 532, 620), ("br_prev", "<", 632, 700), ("br_next", ">", 712, 780), ("br_load", "LOAD", 796, 910)]
 FILE_FRAME = (42, COL_TOP, 938, COL_BOT)
 VOICE_FRAME = (946, COL_TOP, 1238, COL_BOT)
-VOICE_CELL = (950, ROW0, 1234, ROW0 + CELL_H)
+BANK_CELL = (950, ROW0, 1234, ROW0 + CELL_H)
+VOICE_CELL = (950, ROW0 + PITCH, 1234, ROW0 + PITCH + CELL_H)
 
 
 def keys(page):
@@ -175,7 +176,7 @@ FRAMES = {"VOICE": [(ALG_FRAME, "ALGORITHM", BLUE), (OPS_FRAME, "OPERATOR ON-OFF
           "OPERATOR": [(LIVE_FRAME, None, None)], "ENVELOPE": [(LIVE_FRAME, "OPERATOR SELECT", BLUE)]}
 SUBTITLE = {"VOICE": "four operator FM", "EDITOR": "all four operators at once", "OPERATOR": "tap a box, then set it", "ENVELOPE": "its shape in time",
             "LFO PITCH": "movement", "LAYER": "two voices at once", "PLAY": "wheel, breath, foot, chord", "FX": "tone, space and echo", "FILES": "voice banks"}
-NOTES = {"FILES": [(960, 262, ["Opens 32-voice, four-", "operator bank files", "(.syx). Tap a file,", "then LOAD. Turn the", "knob for the other", "voices. They load", "into patch A or B."])],
+NOTES = {"FILES": [(960, 392, ["Put .syx files in the", "Banks folder, then", "turn BANK. Or tap a", "file, then LOAD.", "VOICE picks one of", "its 32 voices. They", "load into A or B."])],
          "FX": [(960, 516, ["MUTATE sets how far the", "red key on page 1 may", "change a voice."])]}
 
 PREFIX = ("Pitch ", "Chorus ", "Delay ", "Reverb ", "LFO ", "Op ", "Porta ", "Echo ", "Pan ", "Chord ", "Breath ", "Wheel ", "Foot ")
@@ -192,7 +193,7 @@ NAMES = {"e_alg": "ALGORITHM", "e_fb": "FEEDBACK", "cut": "CUTOFF", "res": "RESO
          "e_bcp": "BR PITCH", "e_bca": "BR AMP", "e_bcpb": "BR BEND", "e_bceg": "BR EG", "e_fcv": "FT VOLUME", "e_fcp": "FT PITCH",
          "e_fca": "FT AMP", "q_out": "LEVEL", "q_coarse": "FREQ", "q_ar": "ATTACK", "q_d1r": "DECAY 1", "ch1": "NOTE 2", "ch2": "NOTE 3", "ch3": "NOTE 4", "conv": "CONVERTER", "amount": "MUTATE", "chrate": "RATE",
          "chdepth": "DEPTH", "width": "WIDTH", "dtime": "TIME", "dfb": "REPEAT", "dtone": "TONE", "rsize": "SIZE", "rdamp": "DAMP",
-         "voice": "VOICE"}
+         "voice": "VOICE", "bank": "BANK"}
 ICONS = {"o_wave": "wave", "e_lwave": "lwave"}
 RACK_ONLY = ("o_wave", "o_fixed", "o_range", "o_fine", "o_shift")
 
@@ -205,7 +206,7 @@ def short(i):
 def columns(page):
     """[(caption, frame rectangle, [(parameter index, cell rectangle)])] for a page's Q-Link columns."""
     if page == "FILES":
-        return [(None, VOICE_FRAME, [(panel.ID["voice"], VOICE_CELL)])]
+        return [(None, VOICE_FRAME, [(panel.ID["bank"], BANK_CELL), (panel.ID["voice"], VOICE_CELL)])]
     x0, w, gap = columns_x(page)
     out = []
     if page == "EDITOR":

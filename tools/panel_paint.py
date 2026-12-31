@@ -122,7 +122,7 @@ def paint(page):
         frame(d, box, title, colour)
     if page == "FILES":
         frame(d, G.FILE_FRAME, None, RULE)
-        frame(d, G.VOICE_FRAME, "BANK VOICE", G.RUST)
+        frame(d, G.VOICE_FRAME, "BANKS", G.RUST)
     if page == "VOICE":
         for k, q in enumerate(G.ALGS):
             art.algorithm(d, S, q[0], q[1], (q[2] - q[0], q[3] - q[1]), k, INK, SOFT)

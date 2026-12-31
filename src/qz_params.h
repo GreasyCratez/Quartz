@@ -21,7 +21,8 @@ constexpr int kCurve = 357;
 constexpr int kCurveN = 32;
 constexpr int kLcd = 485;
 constexpr int kLcdN = 16;
-constexpr int kCount = 501;
+constexpr int kBank = 501;
+constexpr int kCount = 502;
 constexpr int kvolume = 0;
 constexpr int kmodel = 1;
 constexpr int kmode = 2;
@@ -576,6 +577,7 @@ static const Desc kDesc[kCount] = {
 {"lcd13","LCD 14",0.0,0.0,1.0,"",0,2,nullptr},
 {"lcd14","LCD 15",0.0,0.0,1.0,"",0,2,nullptr},
 {"lcd15","LCD 16",0.0,0.0,1.0,"",0,2,nullptr},
+{"bank","Bank",0.0,0.0,99.0,"",2,0,nullptr},
 };
 inline mpc::Param descriptor(int i) {
     const Desc& d = kDesc[i];

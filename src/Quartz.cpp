@@ -16,11 +16,13 @@
 // The parameter list comes from tools/panel.py (src/qz_params.h), the programs from tools/bank.py (src/qz_bank.h).
 // Parameter 0 is Volume, which the MPC nudges on every load.
 #include "qz_engine.h"
+#include "gc_levels.h"
 #include "qz_fx.h"
 #include "qz_params.h"
 #include "qz_syx.h"
 #include "qz_bank.h"
 #include "gc_browser.h"
+#include "mpc_resources.h"
 #include "gc_preset_report.h"
 
 #include <atomic>
@@ -36,6 +38,9 @@
 #endif
 
 using namespace qz;
+#if defined(_WIN32)
+using namespace winfs;        // opendir and friends
+#endif
 
 class Quartz : public mpc::Plugin
 {
@@ -85,6 +90,14 @@ class Quartz : public mpc::Plugin
     std::atomic<unsigned> brCmd_{0};
     std::atomic<bool> brNew_{false}, opened_{false}, restore_{false};
     std::atomic<bool> silentBank_{false};
+    // the Bank knob: the banks in the plugin's own Banks folder
+    static constexpr int kMaxBanks = 99;
+    std::string plugin_;                              // this plugin's folder
+    std::vector<std::string> bankFiles_;              // the worker's
+    std::vector<std::string> bankNames_;              // under txt_
+    std::atomic<bool> look_{true};                    // look in the folders again
+    std::atomic<int> wantBank_{0}, bankAt_{-1};       // the knob asks for a bank; where a bank opened another way is on the knob
+    int lastBank_ = 0;                                // the audio thread's
     mutable std::mutex txt_;
     std::mutex wakeMutex_;
     std::condition_variable wake_;
@@ -97,7 +110,7 @@ class Quartz : public mpc::Plugin
         i.vendor = "GreasyCratez";
         i.isInstrument = true;
         i.uniqueId = MPC_FOURCC('Q', 'r', 't', 'z');
-        i.version = 2000;                             // 0.2.0 = X*10000 + Y*1000 + Z*10
+        i.version = 2020;                             // 0.2.2 = X*10000 + Y*1000 + Z*10
         i.numInputs = 0;
         i.numOutputs = 2;
         i.tailSamples = 441000;
@@ -342,6 +355,14 @@ class Quartz : public mpc::Plugin
             loadVoice(editPatch_, 1);
             if ((editPatch_ == 0 && at(kmode) == 1) || (editPatch_ == 1 && at(kmode) == 0)) put(kmode, (float)editPatch_);
         }
+        const int shown = bankAt_.exchange(-1, std::memory_order_acq_rel);
+        if (shown >= 0) { put(kBank, (float)shown); lastBank_ = shown; }          // the knob follows the file page and the project
+        const int b = at(kBank);
+        if (b != lastBank_)
+        {
+            lastBank_ = b;
+            if (quiet_ <= 0) { if (b > 0) wantBank_.store(b, std::memory_order_release); else look_.store(true); }   // back at None: look again
+        }
         const int n = at(kvoice);
         if (n != lastVoice_)
         {
@@ -470,6 +491,47 @@ class Quartz : public mpc::Plugin
         }
     }
 
+    // ----- the Banks folder (worker) ----------------------------------------------------------------------------------
+    void findBanks(const std::string& dir, int depth, std::vector<std::string>& out)
+    {
+        DIR* d = opendir(dir.c_str());
+        if (!d) return;
+        std::vector<std::string> files, dirs;
+        while (dirent* e = readdir(d))
+        {
+            const std::string n = e->d_name;
+            if (n.empty() || n[0] == '.') continue;
+            if (brAccepts(n)) files.push_back(dir + "/" + n);
+            else if (e->d_type != DT_REG && depth > 0) dirs.push_back(dir + "/" + n);
+            if (files.size() + dirs.size() > 2000) break;
+        }
+        closedir(d);
+        std::sort(files.begin(), files.end());
+        std::sort(dirs.begin(), dirs.end());
+        std::unique_ptr<Bank> b(new Bank());
+        for (const std::string& f : files)            // only files Quartz can play get a place on the knob
+            if ((int)out.size() < kMaxBanks && readBank(readFile(f), *b, nullptr)) out.push_back(f);
+        for (const std::string& q : dirs) if ((int)out.size() < kMaxBanks) findBanks(q, depth - 1, out);
+    }
+    void lookForBanks()
+    {
+        std::vector<std::string> found, names;
+        if (!plugin_.empty()) for (const char* sub : {"/Content/Banks", "/Banks"}) findBanks(plugin_ + sub, 3, found);
+        for (const std::string& f : found)
+        {
+            const std::string n = f.substr(f.find_last_of('/') + 1);
+            names.push_back(n.substr(0, n.find_last_of('.')));
+        }
+        bankFiles_.swap(found);
+        { std::lock_guard<std::mutex> lk(txt_); bankNames_.swap(names); }
+        if (at(kBank) > 0) mark(kBank);               // its text may be another now
+    }
+    int placeOf(const std::string& path) const
+    {
+        for (size_t i = 0; i < bankFiles_.size(); ++i) if (bankFiles_[i] == path) return (int)i + 1;
+        return 0;
+    }
+
     // ----- worker -----------------------------------------------------------------------------------------------------
     static bool brAccepts(const std::string& n)
     {
@@ -502,19 +564,22 @@ class Quartz : public mpc::Plugin
     {
         delete retired_.exchange(nullptr, std::memory_order_acq_rel);
         bool changed = false;
+        if (look_.exchange(false)) lookForBanks();
         if (restore_.exchange(false))                 // a project names a bank: read it again, keep the project's sound
         {
             std::string path;
             { std::lock_guard<std::mutex> lk(txt_); path = wanted_; }
-            if (!path.empty()) { openFile(path, true); changed = true; }
+            if (!path.empty()) { bankAt_.store(openFile(path, true) ? placeOf(path) : 0); changed = true; }
         }
         const unsigned cmd = brCmd_.exchange(0, std::memory_order_acq_rel);
         if (cmd != 0)
         {
             const std::string path = browser_.run(cmd);
-            if (!path.empty()) openFile(path, false);
+            if (!path.empty() && openFile(path, false)) bankAt_.store(placeOf(path));
             changed = true;
         }
+        const int want = wantBank_.exchange(0, std::memory_order_acq_rel);
+        if (want > 0 && want <= (int)bankFiles_.size()) { openFile(bankFiles_[(size_t)(want - 1)], false); changed = true; }
         if (changed) { brTexts(); brNew_.store(true, std::memory_order_release); }
         lcdRound();
     }
@@ -537,12 +602,14 @@ public:
     Quartz() : mpc::Plugin(makeInfo())
     {
         for (auto& d : dirty_) d.store(false);
+        plugin_ = mpc::detail::computePluginFolder();   // (not mpc::pluginFolder(): its static crashes on unload)
         std::vector<float> base;
         for (int i = 0; i < kCount; ++i)
         {
             mpc::Param d = descriptor(i);
             if (i >= kSound || i == kmodel || i == kepatch || i == keop || i == kkmut || i == kkback) d.automatable = false;
             if (i >= kQuick && i < kCurve && kQuickField[(i - kQuick) % kQuickN] != p_on) d.automatable = true;      // the EDITOR page's Q-Links
+            if (i == kBank) d.automatable = true;     // so hosts without this skin list it, like Voice
             addParam(d);
             base.push_back(d.def);
         }
@@ -552,7 +619,7 @@ public:
             for (int j = 0; j < f.count; ++j) v[(size_t)f.set[j].id] = f.set[j].v;
             for (int k = 0; k < kEditN; ++k) v[(size_t)(kEdit + k)] = v[(size_t)real(k, 0, 0)];
             for (int k = 0; k < 4 * kQuickN; ++k) v[(size_t)(kQuick + k)] = v[(size_t)quickReal(k, 0)];
-            addProgram(f.name, v);
+            addProgram(f.name, gclev::level(f.name, v));
         }
         namesOf(0);
         for (int j = 0; j < kSound; ++j) set(j, programValue(0, j));
@@ -589,6 +656,7 @@ public:
     void testWorker() { workerRound(); }
     bool testOpen(const std::string& path) { const bool ok = openFile(path, false); brTexts(); return ok; }
     void testAwake() { quiet_ = 0; }
+    void testBanks(const std::string& folder) { plugin_ = folder; look_.store(true); }
     std::string testName(int c) const { return chName_[c].get(); }
     Engine& testEngine() { return engine_; }
 
@@ -605,7 +673,7 @@ public:
         if (program >= 0) namesOf(program);
         set(kkmut, 0.0f); set(kkback, 0.0f);
         for (int k = 0; k < gcb::kKeys; ++k) set(kBrKey + k, 0.0f);
-        lastVoice_ = at(kvoice);
+        lastVoice_ = at(kvoice); lastBank_ = at(kBank);
         editPatch_ = clampi(at(kepatch), 0, 1); editOp_ = clampi(at(keop), 0, 3);
         for (int k = 0; k < kEditN; ++k) { const float v = get(real(k, editPatch_, editOp_)); set(kEdit + k, v); lastE_[k] = lastR_[k] = v; }
         for (int k = 0; k < 4 * kQuickN; ++k) { const float v = get(quickReal(k, editPatch_)); set(kQuick + k, v); lastQ_[k] = lastQR_[k] = v; }
@@ -646,6 +714,14 @@ public:
         if (i == kName + 1) { out = chName_[1].get(); return true; }
         if (i == kName + 2) { out = chName_[clampi(at(kepatch), 0, 1)].get(); return true; }
         if (i >= kMeter && i < kName) { out.clear(); return true; }
+        if (i == kBank)
+        {
+            if (n <= 0) return text("None");
+            std::lock_guard<std::mutex> lk(txt_);
+            out = n <= (int)bankNames_.size() ? bankNames_[(size_t)(n - 1)] : "--";
+            if (out.size() > 14) out.resize(14);
+            return true;
+        }
         if (i >= kCurve) { out.clear(); return true; }
         if (i >= kQuick) return formatValue(quickReal(i - kQuick, clampi(at(kepatch), 0, 1)), v, out);
         // a patch setting, seen through the edit set or directly

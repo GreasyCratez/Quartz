@@ -7,6 +7,7 @@
 #include "mpc_plugin.h"
 #include "../src/Quartz.cpp"
 
+#include <filesystem>
 #include <chrono>
 #include <complex>
 #include <cstdio>
@@ -587,6 +588,35 @@ static void files()
         std::vector<uint8_t> extra; r.p->saveExtraState(extra);
         Rig t; t.p->loadExtraState(extra.data(), extra.size()); t.p->testWorker(); t.run(0.3); t.p->testAwake(); t.put(kvoice, 3); t.run(0.1);
         check(t.p->testName(0) == "TEST 03", "a project brings its bank back");
+    }
+    {   // the Banks folder and its knob
+        std::filesystem::remove_all("build/tmp/plug");
+        std::filesystem::create_directories("build/tmp/plug/Content/Banks/Inner");
+        std::filesystem::create_directories("build/tmp/plug/Banks");
+        std::vector<uint8_t> two = good; std::memcpy(&two[6 + 57], "SECOND 01 ", 10); fix(two);
+        std::vector<uint8_t> bad = good; bad[4102] ^= 1;
+        write("plug/Content/Banks/a_first.syx", good); write("plug/Content/Banks/b_bad.syx", bad); write("plug/Content/Banks/README.txt", {65});
+        write("plug/Content/Banks/Inner/c_second.SYSEX", two); write("plug/Banks/d_own.syx", good);
+        auto shown = [](Rig& t) { std::string s; t.p->formatValue(kBank, t.get(kBank), s); return s; };
+        Rig t; t.blank(); t.p->testBanks("build/tmp/plug"); t.p->testWorker(); t.run(0.1); t.p->testAwake();
+        check(shown(t) == "None", "Bank starts at None");
+        t.put(kBank, 1); t.run(0.05); t.p->testWorker(); t.run(0.1);
+        check(shown(t) == "a_first" && t.p->testName(0) == "TEST 01" && t.get(kvoice) == 1, "Bank 1 loads and plays its first voice");
+        t.put(kvoice, 5); t.run(0.1); check(t.p->testName(0) == "TEST 05", "Voice then picks voice 5");
+        t.put(kBank, 2); t.run(0.05); t.p->testWorker(); t.run(0.1);
+        check(shown(t) == "c_second" && t.p->testName(0) == "SECOND 01", "a damaged file is skipped, a folder inside is read, .SYSEX counts");
+        t.put(kBank, 3); t.run(0.05); t.p->testWorker(); t.run(0.1);
+        check(shown(t) == "d_own" && t.p->testName(0) == "TEST 01", "a Banks folder straight in the plugin's folder works");
+        t.put(kBank, 60); t.run(0.05); t.p->testWorker(); t.run(0.1);
+        check(shown(t) == "--" && t.p->testName(0) == "TEST 01", "past the last bank nothing changes");
+        t.put(kBank, 2); t.run(0.05); t.p->testWorker(); t.run(0.1);
+        std::vector<uint8_t> extra; t.p->saveExtraState(extra);
+        std::filesystem::rename("build/tmp/plug/Content/Banks/a_first.syx", "build/tmp/plug/Content/Banks/Inner/z.syx");
+        Rig u; u.p->testBanks("build/tmp/plug"); u.p->loadExtraState(extra.data(), extra.size()); u.p->testWorker(); u.run(0.3);
+        check(u.get(kBank) == 1 && shown(u) == "c_second", "a project finds its bank again after the folder changed");
+        std::filesystem::copy_file("build/tmp/good.syx", "build/tmp/plug/Banks/e_new.syx");
+        u.p->testAwake(); u.put(kBank, 0); u.run(0.05); u.p->testWorker(); u.put(kBank, 4); u.run(0.05); u.p->testWorker(); u.run(0.1);
+        check(shown(u) == "e_new", "back at None it looks again: a new file appears");
     }
 }
 
